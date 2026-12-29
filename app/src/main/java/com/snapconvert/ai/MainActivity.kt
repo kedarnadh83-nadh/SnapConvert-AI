@@ -322,8 +322,9 @@ private fun SnapConvertHome() {
                             scope.launch {
                                 var recognizer: LocalTextRecognizer? = null
                                 try {
-                                    recognizer = LocalTextRecognizer(context)
-                                    val results = pages.mapIndexed { index, uri -> recognizer.recognize(uri, index) }
+                                    val activeRecognizer = LocalTextRecognizer(context)
+                                    recognizer = activeRecognizer
+                                    val results = pages.mapIndexed { index, uri -> activeRecognizer.recognize(uri, index) }
                                     val allBlocks = results.flatMap { it.blocks }
                                     if (allBlocks.isEmpty()) {
                                         recognitionMessage = "No readable text was found. Try a clearer, well-lit photo."
