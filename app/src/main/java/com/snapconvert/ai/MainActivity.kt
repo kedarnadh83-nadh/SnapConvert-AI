@@ -66,6 +66,7 @@ import kotlinx.coroutines.launch
 import com.snapconvert.ai.core.recognition.LocalTextRecognizer
 import com.snapconvert.ai.core.export.DocumentExporter
 import com.snapconvert.ai.core.export.SpreadsheetExporter
+import com.snapconvert.ai.core.export.WordExporter
 import com.snapconvert.ai.core.recognition.ReconstructedTable
 import com.snapconvert.ai.core.recognition.ReconstructedRow
 import com.snapconvert.ai.core.recognition.ReconstructedCell
@@ -133,6 +134,13 @@ private fun SnapConvertHome() {
     var reconstructedTable by remember { mutableStateOf<ReconstructedTable?>(null) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
 
+    val docxSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) { destination ->
+        if (destination != null) scope.launch {
+            exportMessage = runCatching {
+                WordExporter.saveDocx(context.contentResolver, destination, recognizedText)
+            }.fold({ "Word document saved successfully." }, { "Could not save Word document: ${it.localizedMessage ?: "please try again."}" })
+        }
+    }
     val textSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { destination ->
         if (destination != null) scope.launch {
             exportMessage = try {
@@ -256,6 +264,7 @@ private fun SnapConvertHome() {
                         when (selectedTool?.title) {
                             "Photo to Text" -> textSaveLauncher.launch("SnapConvert-Text.txt")
                             "Photo to PDF" -> pdfSaveLauncher.launch("SnapConvert-Document.pdf")
+                            "Photo to Word" -> docxSaveLauncher.launch("SnapConvert-Document.docx")
                         }
                     }
                 )
@@ -511,7 +520,7 @@ private fun ReviewScreen(
             placeholder = { Text("Recognized text will appear here") },
             shape = RoundedCornerShape(16.dp)
         )
-        if (toolName == "Photo to Text" || toolName == "Photo to PDF") {
+        if (toolName == "Photo to Text" || toolName == "Photo to PDF" || toolName == "Photo to Word") {
             Button(
                 onClick = onExport,
                 enabled = text.isNotBlank(),
@@ -519,7 +528,7 @@ private fun ReviewScreen(
                 shape = RoundedCornerShape(13.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Violet)
             ) {
-                Text(if (toolName == "Photo to Text") "Save as TXT" else "Create PDF", fontWeight = FontWeight.Bold)
+                Text(when (toolName) { "Photo to Text" -> "Save as TXT"; "Photo to PDF" -> "Create PDF"; else -> "Create Word document" }, fontWeight = FontWeight.Bold)
             }
         } else {
             Text(
