@@ -267,7 +267,6 @@ private fun SelectionScreen(
                                 Text("Image ${images.indexOf(uri) + 1}", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                 Text("Ready for preparation", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
                             }
-                            Text("Remove", color = Color(0xFFB84B62), fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(8.dp).then(Modifier).let { it })
                             IconButton(onClick = { onRemove(uri) }) {
                                 Text("×", color = Color(0xFFB84B62), fontSize = 23.sp)
                             }
@@ -276,16 +275,19 @@ private fun SelectionScreen(
                 }
             }
         }
-        Button(
-            onClick = { },
-            enabled = images.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(52.dp),
-            shape = RoundedCornerShape(15.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Violet)
+        Surface(
+            color = Color(0xFFEEECFF),
+            shape = RoundedCornerShape(13.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
         ) {
-            Text("Continue to image preparation", fontWeight = FontWeight.Bold)
+            Text(
+                "Photo selection is ready. Crop, rotate, reorder and conversion will be added in the next stage.",
+                color = Color(0xFF575078),
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(13.dp)
+            )
         }
-        Text("Image preparation and conversion are the next implementation stage.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
