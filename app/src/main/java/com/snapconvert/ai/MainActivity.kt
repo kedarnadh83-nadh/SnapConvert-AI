@@ -50,6 +50,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +71,7 @@ import com.snapconvert.ai.core.export.WordExporter
 import com.snapconvert.ai.core.export.PowerPointExporter
 import com.snapconvert.ai.core.export.ImageExporter
 import com.snapconvert.ai.core.export.ImageOutputFormat
+import com.snapconvert.ai.core.export.ImageCrop
 import com.snapconvert.ai.core.recognition.ReconstructedTable
 import com.snapconvert.ai.core.recognition.ReconstructedRow
 import com.snapconvert.ai.core.recognition.ReconstructedCell
@@ -127,6 +129,7 @@ private fun SnapConvertHome() {
     var selectedTab by remember { mutableIntStateOf(0) }
     val selectedImages = remember { mutableStateListOf<Uri>() }
     val imageRotations = remember { androidx.compose.runtime.mutableStateMapOf<Uri, Float>() }
+    val imageCrops = remember { androidx.compose.runtime.mutableStateMapOf<Uri, ImageCrop>() }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var isRecognizing by remember { mutableStateOf(false) }
@@ -194,7 +197,7 @@ private fun SnapConvertHome() {
         val source = selectedImages.firstOrNull()
         if (destination != null && source != null) scope.launch {
             exportMessage = runCatching {
-                ImageExporter.save(context.contentResolver, source, destination, ImageOutputFormat.JPG, imageRotations[source] ?: 0f)
+                ImageExporter.save(context.contentResolver, source, destination, ImageOutputFormat.JPG, imageRotations[source] ?: 0f, imageCrops[source] ?: ImageCrop())
             }.fold({ "JPG image saved successfully." }, { "Could not save JPG: ${it.localizedMessage ?: "please try again."}" })
         }
     }
@@ -202,7 +205,7 @@ private fun SnapConvertHome() {
         val source = selectedImages.firstOrNull()
         if (destination != null && source != null) scope.launch {
             exportMessage = runCatching {
-                ImageExporter.save(context.contentResolver, source, destination, ImageOutputFormat.PNG, imageRotations[source] ?: 0f)
+                ImageExporter.save(context.contentResolver, source, destination, ImageOutputFormat.PNG, imageRotations[source] ?: 0f, imageCrops[source] ?: ImageCrop())
             }.fold({ "PNG image saved successfully." }, { "Could not save PNG: ${it.localizedMessage ?: "please try again."}" })
         }
     }
@@ -350,6 +353,8 @@ private fun SnapConvertHome() {
                     onRemove = { selectedImages.remove(it); imageRotations.remove(it) },
                     rotations = imageRotations,
                     onRotate = { uri -> imageRotations[uri] = ((imageRotations[uri] ?: 0f) + 90f) % 360f },
+                    crops = imageCrops,
+                    onCropChange = { uri, crop -> imageCrops[uri] = crop },
                     isRecognizing = isRecognizing,
                     recognitionMessage = recognitionMessage,
                     exportMessage = exportMessage,
@@ -414,6 +419,8 @@ private fun SelectionScreen(
     onRemove: (Uri) -> Unit,
     rotations: Map<Uri, Float>,
     onRotate: (Uri) -> Unit,
+    crops: Map<Uri, ImageCrop>,
+    onCropChange: (Uri, ImageCrop) -> Unit,
     onMove: (Uri, Int) -> Unit,
     isRecognizing: Boolean,
     recognitionMessage: String?,
@@ -457,12 +464,16 @@ private fun SelectionScreen(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
                 items(images, key = { it.toString() }) { uri ->
+                    val crop = crops[uri] ?: ImageCrop()
+                    var cropExpanded by remember(uri) { mutableStateOf(false) }
                     Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.fillMaxWidth().padding(9.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             AsyncImage(model = uri, contentDescription = "Selected photo", modifier = Modifier.size(66.dp).graphicsLayer { rotationZ = rotations[uri] ?: 0f }.background(Color(0xFFE9ECF3), RoundedCornerShape(10.dp)))
                             Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
                                 Text("Image ${images.indexOf(uri) + 1}", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                 Text("Page ${images.indexOf(uri) + 1} · Preview rotation ${rotations[uri]?.toInt() ?: 0}°", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                                TextButton(onClick = { cropExpanded = !cropExpanded }) { Text(if (cropExpanded) "Hide crop" else "Adjust crop", color = Violet, fontSize = 10.sp) }
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Row {
@@ -474,6 +485,15 @@ private fun SelectionScreen(
                                     IconButton(onClick = { onRemove(uri) }) { Text("×", color = Color(0xFFB84B62), fontSize = 23.sp) }
                                 }
                             }
+                        }
+                        if (cropExpanded) {
+                            Text("Trim image edges · applied to JPG/PNG export", color = Muted, fontSize = 10.sp)
+                            CropSlider("Left", crop.left) { onCropChange(uri, crop.copy(left = it.coerceAtMost(0.45f - crop.right))) }
+                            CropSlider("Top", crop.top) { onCropChange(uri, crop.copy(top = it.coerceAtMost(0.45f - crop.bottom))) }
+                            CropSlider("Right", crop.right) { onCropChange(uri, crop.copy(right = it.coerceAtMost(0.45f - crop.left))) }
+                            CropSlider("Bottom", crop.bottom) { onCropChange(uri, crop.copy(bottom = it.coerceAtMost(0.45f - crop.top))) }
+                            androidx.compose.material3.TextButton(onClick = { onCropChange(uri, ImageCrop()) }) { Text("Reset crop", color = Muted, fontSize = 10.sp) }
+                        }
                         }
                     }
                 }
@@ -524,6 +544,15 @@ private fun SelectionScreen(
                 modifier = Modifier.padding(13.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun CropSlider(label: String, value: Float, onChange: (Float) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text(label, color = Ink, fontSize = 10.sp, modifier = Modifier.size(width = 48.dp, height = 20.dp))
+        Slider(value = value, onValueChange = onChange, valueRange = 0f..0.4f, modifier = Modifier.weight(1f))
+        Text((value * 100).toInt().toString() + "%", color = Muted, fontSize = 9.sp)
     }
 }
 
