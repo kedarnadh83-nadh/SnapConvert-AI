@@ -51,6 +51,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +61,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import com.snapconvert.ai.core.recognition.LocalTextRecognizer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -113,6 +118,10 @@ private fun SnapConvertHome() {
     val imageRotations = remember { androidx.compose.runtime.mutableStateMapOf<Uri, Float>() }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var isRecognizing by remember { mutableStateOf(false) }
+    var recognitionMessage by remember { mutableStateOf<String?>(null) }
+    var recognizedText by remember { mutableStateOf("") }
+    var showReview by remember { mutableStateOf(false) }
 
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
@@ -166,7 +175,15 @@ private fun SnapConvertHome() {
                 }
             }
 
-            if (selectedTool == null) {
+            if (showReview) {
+                ReviewScreen(
+                    toolName = selectedTool?.title ?: "Selected format",
+                    text = recognizedText,
+                    onTextChange = { recognizedText = it },
+                    onBack = { showReview = false },
+                    onClear = { recognizedText = "" }
+                )
+            } else if (selectedTool == null) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 22.dp, bottom = 24.dp),
@@ -219,6 +236,36 @@ private fun SnapConvertHome() {
                     onRemove = { selectedImages.remove(it); imageRotations.remove(it) },
                     rotations = imageRotations,
                     onRotate = { uri -> imageRotations[uri] = ((imageRotations[uri] ?: 0f) + 90f) % 360f },
+                    isRecognizing = isRecognizing,
+                    recognitionMessage = recognitionMessage,
+                    onConvert = {
+                        if (selectedImages.isNotEmpty() && !isRecognizing) {
+                            isRecognizing = true
+                            recognitionMessage = "Reading ${selectedImages.size} photo(s) on this device…"
+                            val pages = selectedImages.toList()
+                            lifecycleScope.launch {
+                                val recognizer = LocalTextRecognizer(context)
+                                try {
+                                    val output = pages.mapIndexed { index, uri ->
+                                        val result = recognizer.recognize(uri, index)
+                                        result.blocks.joinToString("\n") { it.text }
+                                    }.filter { it.isNotBlank() }
+                                    recognizedText = output.joinToString("\n\n")
+                                    if (recognizedText.isBlank()) {
+                                        recognitionMessage = "No readable text was found. Try a clearer, well-lit photo."
+                                    } else {
+                                        recognitionMessage = null
+                                        showReview = true
+                                    }
+                                } catch (error: Exception) {
+                                    recognitionMessage = error.localizedMessage ?: "Recognition failed. Please try another photo."
+                                } finally {
+                                    recognizer.close()
+                                    isRecognizing = false
+                                }
+                            }
+                        }
+                    },
                     onMove = { uri, direction ->
                         val index = selectedImages.indexOf(uri)
                         val target = index + direction
@@ -243,7 +290,10 @@ private fun SelectionScreen(
     onRemove: (Uri) -> Unit,
     rotations: Map<Uri, Float>,
     onRotate: (Uri) -> Unit,
-    onMove: (Uri, Int) -> Unit
+    onMove: (Uri, Int) -> Unit,
+    isRecognizing: Boolean,
+    recognitionMessage: String?,
+    onConvert: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -302,6 +352,23 @@ private fun SelectionScreen(
                 }
             }
         }
+        if (recognitionMessage != null) {
+            Text(recognitionMessage, color = if (recognitionMessage.startsWith("No readable") || recognitionMessage.startsWith("Recognition failed")) Color(0xFFB84B62) else Violet, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+        }
+        Button(
+            onClick = onConvert,
+            enabled = images.isNotEmpty() && !isRecognizing,
+            modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(50.dp),
+            shape = RoundedCornerShape(15.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Violet)
+        ) {
+            if (isRecognizing) {
+                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                Text("  Recognizing…")
+            } else {
+                Text("Recognize & review", fontWeight = FontWeight.Bold)
+            }
+        }
         Surface(
             color = Color(0xFFEEECFF),
             shape = RoundedCornerShape(13.dp),
@@ -329,6 +396,39 @@ private fun ToolCard(tool: ConversionTool, selected: Boolean, onClick: () -> Uni
                 Text(tool.title, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(tool.description, color = Muted, fontSize = 9.sp, lineHeight = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
+        }
+    }
+}
+
+
+@Composable
+private fun ReviewScreen(
+    toolName: String,
+    text: String,
+    onTextChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onClear: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = Ink) }
+            Column(Modifier.padding(start = 4.dp)) {
+                Text("Review recognized text", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Selected output: $toolName", color = Violet, fontSize = 11.sp)
+            }
+        }
+        Text("Check and correct the recognition result. Your edits stay on this screen; document export will be added in the next conversion stage.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, bottom = 14.dp))
+        OutlinedTextField(
+            value = text,
+            onValueChange = onTextChange,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            label = { Text("Recognized content") },
+            placeholder = { Text("Recognized text will appear here") },
+            shape = RoundedCornerShape(16.dp)
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("Clear") }
+            Button(onClick = onBack, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.buttonColors(containerColor = Violet)) { Text("Save review") }
         }
     }
 }
