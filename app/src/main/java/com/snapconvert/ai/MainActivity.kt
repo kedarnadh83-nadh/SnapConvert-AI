@@ -352,6 +352,7 @@ private fun SnapConvertHome() {
                     onRotate = { uri -> imageRotations[uri] = ((imageRotations[uri] ?: 0f) + 90f) % 360f },
                     isRecognizing = isRecognizing,
                     recognitionMessage = recognitionMessage,
+                    exportMessage = exportMessage,
                     onExportJpg = { exportMessage = null; jpgSaveLauncher.launch("SnapConvert-Image.jpg") },
                     onExportPng = { exportMessage = null; pngSaveLauncher.launch("SnapConvert-Image.png") },
                     onConvert = {
@@ -416,6 +417,7 @@ private fun SelectionScreen(
     onMove: (Uri, Int) -> Unit,
     isRecognizing: Boolean,
     recognitionMessage: String?,
+    exportMessage: String?,
     onExportJpg: () -> Unit,
     onExportPng: () -> Unit,
     onConvert: () -> Unit
@@ -479,6 +481,9 @@ private fun SelectionScreen(
         }
         if (recognitionMessage != null) {
             Text(recognitionMessage, color = if (recognitionMessage.startsWith("No readable") || recognitionMessage.startsWith("Recognition failed")) Color(0xFFB84B62) else Violet, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
+        }
+        if (tool.title == "JPG / PNG" && exportMessage != null) {
+            Text(exportMessage, color = if (exportMessage.startsWith("Could not")) Color(0xFFB84B62) else Color(0xFF24966A), fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         }
         if (tool.title == "JPG / PNG") {
             Text("Choose the image format to save. The first selected photo is exported at a time, with your preview rotation applied.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 12.dp))
