@@ -43,7 +43,7 @@ object SpreadsheetExporter {
             values.forEachIndexed { columnIndex, value ->
                 if (value.isNotEmpty()) {
                     val reference = columnName(columnIndex + 1) + rowNumber
-                    append("""<c r="$reference" t="inlineStr"><is><t xml:space="preserve">\${xml(value)}</t></is></c>""")
+                    append("""<c r="$reference" t="inlineStr"><is><t xml:space="preserve">""" + xml(value) + """</t></is></c>""")
                 }
             }
             append("</row>")
