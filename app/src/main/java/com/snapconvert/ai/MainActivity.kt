@@ -65,6 +65,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.snapconvert.ai.core.recognition.LocalTextRecognizer
 import com.snapconvert.ai.core.export.DocumentExporter
+import com.snapconvert.ai.core.export.SpreadsheetExporter
+import com.snapconvert.ai.core.recognition.ReconstructedTable
+import com.snapconvert.ai.core.recognition.ReconstructedRow
+import com.snapconvert.ai.core.recognition.ReconstructedCell
+import com.snapconvert.ai.core.recognition.TableReconstructor
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -124,6 +129,8 @@ private fun SnapConvertHome() {
     var recognitionMessage by remember { mutableStateOf<String?>(null) }
     var recognizedText by remember { mutableStateOf("") }
     var showReview by remember { mutableStateOf(false) }
+    var showTableReview by remember { mutableStateOf(false) }
+    var reconstructedTable by remember { mutableStateOf<ReconstructedTable?>(null) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
 
     val textSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { destination ->
@@ -134,6 +141,24 @@ private fun SnapConvertHome() {
             } catch (error: Exception) {
                 "Could not save text: ${error.localizedMessage ?: "please try again."}"
             }
+        }
+    }
+    val csvSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { destination ->
+        val table = reconstructedTable
+        if (destination != null && table != null) scope.launch {
+            exportMessage = runCatching {
+                SpreadsheetExporter.saveCsv(context.contentResolver, destination, table)
+                "CSV file saved successfully."
+            }.fold({ "CSV file saved successfully." }, { "Could not save CSV: ${it.localizedMessage ?: "please try again."}" })
+        }
+    }
+    val xlsxSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { destination ->
+        val table = reconstructedTable
+        if (destination != null && table != null) scope.launch {
+            exportMessage = runCatching {
+                SpreadsheetExporter.saveXlsx(context.contentResolver, destination, table)
+                "Excel workbook saved successfully."
+            }.fold({ "Excel workbook saved successfully." }, { "Could not save Excel: ${it.localizedMessage ?: "please try again."}" })
         }
     }
     val pdfSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
@@ -199,7 +224,26 @@ private fun SnapConvertHome() {
                 }
             }
 
-            if (showReview) {
+            if (showTableReview && reconstructedTable != null) {
+                TableReviewScreen(
+                    table = reconstructedTable!!,
+                    exportMessage = exportMessage,
+                    onBack = { showTableReview = false },
+                    onExportCsv = { exportMessage = null; csvSaveLauncher.launch("SnapConvert-Table.csv") },
+                    onExportXlsx = { exportMessage = null; xlsxSaveLauncher.launch("SnapConvert-Table.xlsx") },
+                    onCellChange = { rowIndex, columnIndex, value ->
+                        val current = reconstructedTable ?: return@TableReviewScreen
+                        val rows = current.rows.toMutableList()
+                        val row = rows[rowIndex]
+                        val cells = row.cells.toMutableList()
+                        val existing = cells.indexOfFirst { it.columnIndex == columnIndex }
+                        if (existing >= 0) cells[existing] = cells[existing].copy(text = value)
+                        else cells.add(ReconstructedCell(value, columnIndex, emptyList()))
+                        rows[rowIndex] = row.copy(cells = cells.sortedBy { it.columnIndex })
+                        reconstructedTable = current.copy(rows = rows)
+                    }
+                )
+            } else if (showReview) {
                 ReviewScreen(
                     toolName = selectedTool?.title ?: "Selected format",
                     text = recognizedText,
@@ -276,24 +320,29 @@ private fun SnapConvertHome() {
                             recognitionMessage = "Reading ${selectedImages.size} photo(s) on this device…"
                             val pages = selectedImages.toList()
                             scope.launch {
-                                val recognizer = LocalTextRecognizer(context)
+                                var recognizer: LocalTextRecognizer? = null
                                 try {
-                                    val output = pages.mapIndexed { index, uri ->
-                                        val result = recognizer.recognize(uri, index)
-                                        result.blocks.joinToString("\n") { it.text }
-                                    }.filter { it.isNotBlank() }
-                                    recognizedText = output.joinToString("\n\n")
-                                    if (recognizedText.isBlank()) {
+                                    recognizer = LocalTextRecognizer(context)
+                                    val results = pages.mapIndexed { index, uri -> recognizer.recognize(uri, index) }
+                                    val allBlocks = results.flatMap { it.blocks }
+                                    if (allBlocks.isEmpty()) {
                                         recognitionMessage = "No readable text was found. Try a clearer, well-lit photo."
-                                    } else {
+                                    } else if (selectedTool?.title == "Photo to Excel" || selectedTool?.title == "Photo to CSV") {
+                                        reconstructedTable = TableReconstructor.reconstruct(allBlocks)
+                                        exportMessage = null
                                         recognitionMessage = null
+                                        showTableReview = true
+                                    } else {
+                                        recognizedText = results.joinToString("\n\n") { page ->
+                                            page.blocks.joinToString("\n") { it.text }
+                                        }
                                         exportMessage = null
                                         showReview = true
                                     }
                                 } catch (error: Exception) {
                                     recognitionMessage = error.localizedMessage ?: "Recognition failed. Please try another photo."
                                 } finally {
-                                    recognizer.close()
+                                    recognizer?.close()
                                     isRecognizing = false
                                 }
                             }
@@ -486,6 +535,70 @@ private fun ReviewScreen(
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("Clear") }
             OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("Back to photos") }
+        }
+    }
+}
+
+
+@Composable
+private fun TableReviewScreen(
+    table: ReconstructedTable,
+    exportMessage: String?,
+    onBack: () -> Unit,
+    onExportCsv: () -> Unit,
+    onExportXlsx: () -> Unit,
+    onCellChange: (Int, Int, String) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = Ink) }
+            Column(Modifier.padding(start = 4.dp)) {
+                Text("Review your table", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("${table.rows.size} rows · ${table.columnCount} detected columns", color = Violet, fontSize = 11.sp)
+            }
+        }
+        Text("Tap any cell to correct it. Automatic detection can make mistakes, so review before export.",
+            color = Muted, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(vertical = 8.dp))
+        if (table.warnings.isNotEmpty()) {
+            Text(table.warnings.joinToString(" "), color = Color(0xFF8A642A), fontSize = 10.sp,
+                modifier = Modifier.padding(bottom = 8.dp))
+        }
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(table.rows.size) { rowIndex ->
+                val row = table.rows[rowIndex]
+                Card(shape = RoundedCornerShape(13.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(9.dp)) {
+                        Text("Row ${rowIndex + 1}", color = Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            (0 until table.columnCount).forEach { column ->
+                                val value = row.cells.firstOrNull { it.columnIndex == column }?.text ?: ""
+                                OutlinedTextField(
+                                    value = value,
+                                    onValueChange = { onCellChange(rowIndex, column, it) },
+                                    modifier = Modifier.weight(1f),
+                                    label = { Text("Col ${column + 1}", fontSize = 9.sp) },
+                                    singleLine = false,
+                                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp),
+                                    shape = RoundedCornerShape(9.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (exportMessage != null) {
+            Text(exportMessage, color = if (exportMessage.startsWith("Could not")) Color(0xFFB84B62) else Color(0xFF24966A),
+                fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onExportCsv, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
+                Text("Save CSV", fontSize = 12.sp)
+            }
+            Button(onClick = onExportXlsx, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+                Text("Save Excel", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
