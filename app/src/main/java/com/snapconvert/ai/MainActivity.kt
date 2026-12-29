@@ -68,6 +68,8 @@ import com.snapconvert.ai.core.export.DocumentExporter
 import com.snapconvert.ai.core.export.SpreadsheetExporter
 import com.snapconvert.ai.core.export.WordExporter
 import com.snapconvert.ai.core.export.PowerPointExporter
+import com.snapconvert.ai.core.export.ImageExporter
+import com.snapconvert.ai.core.export.ImageOutputFormat
 import com.snapconvert.ai.core.recognition.ReconstructedTable
 import com.snapconvert.ai.core.recognition.ReconstructedRow
 import com.snapconvert.ai.core.recognition.ReconstructedCell
@@ -185,6 +187,23 @@ private fun SnapConvertHome() {
             } catch (error: Exception) {
                 "Could not create PDF: ${error.localizedMessage ?: "please try again."}"
             }
+        }
+    }
+
+    val jpgSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { destination ->
+        val source = selectedImages.firstOrNull()
+        if (destination != null && source != null) scope.launch {
+            exportMessage = runCatching {
+                ImageExporter.save(context.contentResolver, source, destination, ImageOutputFormat.JPG, imageRotations[source] ?: 0f)
+            }.fold({ "JPG image saved successfully." }, { "Could not save JPG: ${it.localizedMessage ?: "please try again."}" })
+        }
+    }
+    val pngSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { destination ->
+        val source = selectedImages.firstOrNull()
+        if (destination != null && source != null) scope.launch {
+            exportMessage = runCatching {
+                ImageExporter.save(context.contentResolver, source, destination, ImageOutputFormat.PNG, imageRotations[source] ?: 0f)
+            }.fold({ "PNG image saved successfully." }, { "Could not save PNG: ${it.localizedMessage ?: "please try again."}" })
         }
     }
 
@@ -333,6 +352,8 @@ private fun SnapConvertHome() {
                     onRotate = { uri -> imageRotations[uri] = ((imageRotations[uri] ?: 0f) + 90f) % 360f },
                     isRecognizing = isRecognizing,
                     recognitionMessage = recognitionMessage,
+                    onExportJpg = { exportMessage = null; jpgSaveLauncher.launch("SnapConvert-Image.jpg") },
+                    onExportPng = { exportMessage = null; pngSaveLauncher.launch("SnapConvert-Image.png") },
                     onConvert = {
                         if (selectedImages.isNotEmpty() && !isRecognizing) {
                             isRecognizing = true
@@ -395,6 +416,8 @@ private fun SelectionScreen(
     onMove: (Uri, Int) -> Unit,
     isRecognizing: Boolean,
     recognitionMessage: String?,
+    onExportJpg: () -> Unit,
+    onExportPng: () -> Unit,
     onConvert: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 18.dp)) {
@@ -457,18 +480,30 @@ private fun SelectionScreen(
         if (recognitionMessage != null) {
             Text(recognitionMessage, color = if (recognitionMessage.startsWith("No readable") || recognitionMessage.startsWith("Recognition failed")) Color(0xFFB84B62) else Violet, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().padding(top = 10.dp))
         }
-        Button(
-            onClick = onConvert,
-            enabled = images.isNotEmpty() && !isRecognizing,
-            modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(50.dp),
-            shape = RoundedCornerShape(15.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Violet)
-        ) {
-            if (isRecognizing) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                Text("  Recognizing…")
-            } else {
-                Text("Recognize & review", fontWeight = FontWeight.Bold)
+        if (tool.title == "JPG / PNG") {
+            Text("Choose the image format to save. The first selected photo is exported at a time, with your preview rotation applied.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 12.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = onExportJpg, enabled = images.isNotEmpty(), modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(14.dp)) {
+                    Text("Save as JPG", fontWeight = FontWeight.Bold)
+                }
+                Button(onClick = onExportPng, enabled = images.isNotEmpty(), modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+                    Text("Save as PNG", fontWeight = FontWeight.Bold)
+                }
+            }
+        } else {
+            Button(
+                onClick = onConvert,
+                enabled = images.isNotEmpty() && !isRecognizing,
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(50.dp),
+                shape = RoundedCornerShape(15.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Violet)
+            ) {
+                if (isRecognizing) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    Text("  Recognizing…")
+                } else {
+                    Text("Recognize & review", fontWeight = FontWeight.Bold)
+                }
             }
         }
         Surface(
