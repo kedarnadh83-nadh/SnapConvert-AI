@@ -219,7 +219,7 @@ private fun SnapConvertHome() {
                         columns = GridCells.Fixed(2),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(430.dp),
+                            .height(534.dp),
                         userScrollEnabled = false,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
