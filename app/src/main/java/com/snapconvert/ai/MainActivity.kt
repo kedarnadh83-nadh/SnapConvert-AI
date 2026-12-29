@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.snapconvert.ai.core.recognition.LocalTextRecognizer
+import com.snapconvert.ai.core.export.DocumentExporter
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -123,6 +124,28 @@ private fun SnapConvertHome() {
     var recognitionMessage by remember { mutableStateOf<String?>(null) }
     var recognizedText by remember { mutableStateOf("") }
     var showReview by remember { mutableStateOf(false) }
+    var exportMessage by remember { mutableStateOf<String?>(null) }
+
+    val textSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { destination ->
+        if (destination != null) scope.launch {
+            exportMessage = try {
+                DocumentExporter.saveText(context.contentResolver, destination, recognizedText)
+                "Text file saved successfully."
+            } catch (error: Exception) {
+                "Could not save text: ${error.localizedMessage ?: "please try again."}"
+            }
+        }
+    }
+    val pdfSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
+        if (destination != null) scope.launch {
+            exportMessage = try {
+                DocumentExporter.savePdf(context.contentResolver, destination, recognizedText)
+                "PDF created and saved successfully."
+            } catch (error: Exception) {
+                "Could not create PDF: ${error.localizedMessage ?: "please try again."}"
+            }
+        }
+    }
 
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
@@ -182,7 +205,15 @@ private fun SnapConvertHome() {
                     text = recognizedText,
                     onTextChange = { recognizedText = it },
                     onBack = { showReview = false },
-                    onClear = { recognizedText = "" }
+                    onClear = { recognizedText = ""; exportMessage = null },
+                    exportMessage = exportMessage,
+                    onExport = {
+                        exportMessage = null
+                        when (selectedTool?.title) {
+                            "Photo to Text" -> textSaveLauncher.launch("SnapConvert-Text.txt")
+                            "Photo to PDF" -> pdfSaveLauncher.launch("SnapConvert-Document.pdf")
+                        }
+                    }
                 )
             } else if (selectedTool == null) {
                 LazyColumn(
@@ -256,6 +287,7 @@ private fun SnapConvertHome() {
                                         recognitionMessage = "No readable text was found. Try a clearer, well-lit photo."
                                     } else {
                                         recognitionMessage = null
+                                        exportMessage = null
                                         showReview = true
                                     }
                                 } catch (error: Exception) {
@@ -408,7 +440,9 @@ private fun ReviewScreen(
     text: String,
     onTextChange: (String) -> Unit,
     onBack: () -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    exportMessage: String?,
+    onExport: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -418,7 +452,7 @@ private fun ReviewScreen(
                 Text("Selected output: $toolName", color = Violet, fontSize = 11.sp)
             }
         }
-        Text("Check and correct the recognition result. Your edits stay on this screen; document export will be added in the next conversion stage.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, bottom = 14.dp))
+        Text("Check and correct the recognition result before saving your document.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, bottom = 14.dp))
         OutlinedTextField(
             value = text,
             onValueChange = onTextChange,
@@ -427,9 +461,31 @@ private fun ReviewScreen(
             placeholder = { Text("Recognized text will appear here") },
             shape = RoundedCornerShape(16.dp)
         )
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (toolName == "Photo to Text" || toolName == "Photo to PDF") {
+            Button(
+                onClick = onExport,
+                enabled = text.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(50.dp),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Violet)
+            ) {
+                Text(if (toolName == "Photo to Text") "Save as TXT" else "Create PDF", fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Text(
+                "The dedicated ${toolName.removePrefix("Photo to ")} exporter is still being developed. You can review and edit the recognized text here.",
+                color = Muted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        }
+        if (exportMessage != null) {
+            Text(exportMessage, color = if (exportMessage.startsWith("Could not")) Color(0xFFB84B62) else Color(0xFF24966A), fontSize = 11.sp, modifier = Modifier.padding(top = 9.dp))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("Clear") }
-            Button(onClick = onBack, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.buttonColors(containerColor = Violet)) { Text("Save review") }
+            OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f), shape = RoundedCornerShape(13.dp)) { Text("Back to photos") }
         }
     }
 }
