@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -108,6 +109,7 @@ private fun SnapConvertHome() {
     var selectedTool by remember { mutableStateOf<ConversionTool?>(null) }
     var selectedTab by remember { mutableIntStateOf(0) }
     val selectedImages = remember { mutableStateListOf<Uri>() }
+    val imageRotations = remember { androidx.compose.runtime.mutableStateMapOf<Uri, Float>() }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -210,7 +212,17 @@ private fun SnapConvertHome() {
                     onBack = { selectedTool = null; selectedImages.clear() },
                     onCamera = { launchCamera() },
                     onGallery = { galleryPicker.launch(arrayOf("image/*")) },
-                    onRemove = { selectedImages.remove(it) }
+                    onRemove = { selectedImages.remove(it); imageRotations.remove(it) },
+                    rotations = imageRotations,
+                    onRotate = { uri -> imageRotations[uri] = ((imageRotations[uri] ?: 0f) + 90f) % 360f },
+                    onMove = { uri, direction ->
+                        val index = selectedImages.indexOf(uri)
+                        val target = index + direction
+                        if (index >= 0 && target in selectedImages.indices) {
+                            val item = selectedImages.removeAt(index)
+                            selectedImages.add(target, item)
+                        }
+                    }
                 )
             }
         }
@@ -224,7 +236,10 @@ private fun SelectionScreen(
     onBack: () -> Unit,
     onCamera: () -> Unit,
     onGallery: () -> Unit,
-    onRemove: (Uri) -> Unit
+    onRemove: (Uri) -> Unit,
+    rotations: Map<Uri, Float>,
+    onRotate: (Uri) -> Unit,
+    onMove: (Uri, Int) -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -234,7 +249,7 @@ private fun SelectionScreen(
                 Text("Output: ${tool.title}", color = Violet, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Text("Add one or more images. You can remove any image before continuing.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, bottom = 18.dp))
+        Text("Arrange your pages, rotate previews and remove images before conversion.", color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp, bottom = 18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = onCamera, modifier = Modifier.weight(1f), shape = RoundedCornerShape(14.dp)) {
                 Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -263,13 +278,20 @@ private fun SelectionScreen(
                 items(images, key = { it.toString() }) { uri ->
                     Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().padding(9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AsyncImage(model = uri, contentDescription = "Selected photo", modifier = Modifier.size(66.dp).background(Color(0xFFE9ECF3), RoundedCornerShape(10.dp)))
+                            AsyncImage(model = uri, contentDescription = "Selected photo", modifier = Modifier.size(66.dp).graphicsLayer { rotationZ = rotations[uri] ?: 0f }.background(Color(0xFFE9ECF3), RoundedCornerShape(10.dp)))
                             Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
                                 Text("Image ${images.indexOf(uri) + 1}", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                Text("Ready for preparation", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
+                                Text("Page ${images.indexOf(uri) + 1} · Preview rotation ${rotations[uri]?.toInt() ?: 0}°", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 3.dp))
                             }
-                            IconButton(onClick = { onRemove(uri) }) {
-                                Text("×", color = Color(0xFFB84B62), fontSize = 23.sp)
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Row {
+                                    IconButton(onClick = { onMove(uri, -1) }, enabled = images.indexOf(uri) > 0) { Text("↑", color = Violet, fontSize = 18.sp) }
+                                    IconButton(onClick = { onMove(uri, 1) }, enabled = images.indexOf(uri) < images.lastIndex) { Text("↓", color = Violet, fontSize = 18.sp) }
+                                }
+                                Row {
+                                    IconButton(onClick = { onRotate(uri) }) { Text("↻", color = Ink, fontSize = 20.sp) }
+                                    IconButton(onClick = { onRemove(uri) }) { Text("×", color = Color(0xFFB84B62), fontSize = 23.sp) }
+                                }
                             }
                         }
                     }
@@ -282,7 +304,7 @@ private fun SelectionScreen(
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
         ) {
             Text(
-                "Photo selection is ready. Crop, rotate, reorder and conversion will be added in the next stage.",
+                "Page order and rotation previews are adjustable. Crop and final file processing are the next preparation features.",
                 color = Color(0xFF575078),
                 fontSize = 11.sp,
                 lineHeight = 16.sp,
