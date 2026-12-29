@@ -67,6 +67,7 @@ import com.snapconvert.ai.core.recognition.LocalTextRecognizer
 import com.snapconvert.ai.core.export.DocumentExporter
 import com.snapconvert.ai.core.export.SpreadsheetExporter
 import com.snapconvert.ai.core.export.WordExporter
+import com.snapconvert.ai.core.export.PowerPointExporter
 import com.snapconvert.ai.core.recognition.ReconstructedTable
 import com.snapconvert.ai.core.recognition.ReconstructedRow
 import com.snapconvert.ai.core.recognition.ReconstructedCell
@@ -139,6 +140,13 @@ private fun SnapConvertHome() {
             exportMessage = runCatching {
                 WordExporter.saveDocx(context.contentResolver, destination, recognizedText)
             }.fold({ "Word document saved successfully." }, { "Could not save Word document: ${it.localizedMessage ?: "please try again."}" })
+        }
+    }
+    val pptxSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.presentationml.presentation")) { destination ->
+        if (destination != null) scope.launch {
+            exportMessage = runCatching {
+                PowerPointExporter.savePptx(context.contentResolver, destination, recognizedText)
+            }.fold({ "PowerPoint presentation saved successfully." }, { "Could not save PowerPoint: ${it.localizedMessage ?: "please try again."}" })
         }
     }
     val textSaveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { destination ->
@@ -235,6 +243,7 @@ private fun SnapConvertHome() {
             if (showTableReview && reconstructedTable != null) {
                 TableReviewScreen(
                     table = reconstructedTable!!,
+                    toolName = selectedTool?.title ?: "Photo to Excel",
                     exportMessage = exportMessage,
                     onBack = { showTableReview = false },
                     onExportCsv = { exportMessage = null; csvSaveLauncher.launch("SnapConvert-Table.csv") },
@@ -265,6 +274,7 @@ private fun SnapConvertHome() {
                             "Photo to Text" -> textSaveLauncher.launch("SnapConvert-Text.txt")
                             "Photo to PDF" -> pdfSaveLauncher.launch("SnapConvert-Document.pdf")
                             "Photo to Word" -> docxSaveLauncher.launch("SnapConvert-Document.docx")
+                            "Photo to PowerPoint" -> pptxSaveLauncher.launch("SnapConvert-Presentation.pptx")
                         }
                     }
                 )
@@ -520,7 +530,7 @@ private fun ReviewScreen(
             placeholder = { Text("Recognized text will appear here") },
             shape = RoundedCornerShape(16.dp)
         )
-        if (toolName == "Photo to Text" || toolName == "Photo to PDF" || toolName == "Photo to Word") {
+        if (toolName == "Photo to Text" || toolName == "Photo to PDF" || toolName == "Photo to Word" || toolName == "Photo to PowerPoint") {
             Button(
                 onClick = onExport,
                 enabled = text.isNotBlank(),
@@ -528,7 +538,7 @@ private fun ReviewScreen(
                 shape = RoundedCornerShape(13.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Violet)
             ) {
-                Text(when (toolName) { "Photo to Text" -> "Save as TXT"; "Photo to PDF" -> "Create PDF"; else -> "Create Word document" }, fontWeight = FontWeight.Bold)
+                Text(when (toolName) { "Photo to Text" -> "Save as TXT"; "Photo to PDF" -> "Create PDF"; "Photo to Word" -> "Create Word document"; else -> "Create PowerPoint" }, fontWeight = FontWeight.Bold)
             }
         } else {
             Text(
@@ -553,6 +563,7 @@ private fun ReviewScreen(
 @Composable
 private fun TableReviewScreen(
     table: ReconstructedTable,
+    toolName: String,
     exportMessage: String?,
     onBack: () -> Unit,
     onExportCsv: () -> Unit,
@@ -602,12 +613,16 @@ private fun TableReviewScreen(
                 fontSize = 11.sp, modifier = Modifier.padding(vertical = 6.dp))
         }
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onExportCsv, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) {
-                Text("Save CSV", fontSize = 12.sp)
-            }
-            Button(onClick = onExportXlsx, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
-                Text("Save Excel", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            if (toolName == "Photo to CSV") {
+                Button(onClick = onExportCsv, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+                    Text("Save CSV", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Button(onClick = onExportXlsx, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+                    Text("Save Excel", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
