@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><meta name="description" content="SnapConvert AI — turn photos into documents in the format you choose.">
+<title>SnapConvert AI — Your Photo, Your Format</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="#"><span class="brand-mark">S</span><span>SnapConvert<span class="brand-ai"> AI</span></span></a><nav><a href="#tools">Tools</a><a href="#how">How it works</a></nav><span class="secure"><i></i> Files stay on your device</span></header>
+<main>
+<section class="hero"><div class="eyebrow"><span></span> YOUR DOCUMENT WORKSPACE</div><h1>One photo.<br><em>Your choice.</em></h1><p>Turn photos into polished, editable documents. Choose the result first — SnapConvert follows your lead.</p><a class="hero-link" href="#tools">Explore conversion tools <b>↓</b></a><div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div><div class="hero-glow"></div></section>
+<section class="workspace" id="tools"><div class="section-heading"><div><div class="eyebrow dark">CHOOSE YOUR OUTPUT</div><h2>What would you like to create?</h2><p>Select a tool to begin. Your choice controls the entire conversion.</p></div><span class="step-label">01 <i>/</i> 03</span></div>
+<div class="tool-grid">
+<button class="tool-card selected" data-tool="pdf"><span class="tool-icon purple">▤</span><span class="tool-name">Photo to PDF</span><span class="tool-desc">Clean, shareable document pages</span><span class="tool-arrow">↗</span></button>
+<button class="tool-card" data-tool="excel"><span class="tool-icon green">▦</span><span class="tool-name">Photo to Excel</span><span class="tool-desc">Turn tables into editable cells</span><span class="tool-arrow">↗</span></button>
+<button class="tool-card" data-tool="word"><span class="tool-icon blue">W</span><span class="tool-name">Photo to Word</span><span class="tool-desc">Editable text and paragraphs</span><span class="tool-arrow">↗</span></button>
+<button class="tool-card" data-tool="ppt"><span class="tool-icon orange">▣</span><span class="tool-name">Photo to PowerPoint</span><span class="tool-desc">Organised presentation slides</span><span class="tool-arrow">↗</span></button>
+<button class="tool-card" data-tool="text"><span class="tool-icon cyan">T</span><span class="tool-name">Photo to Text</span><span class="tool-desc">Extract searchable, copyable text</span><span class="tool-arrow">↗</span></button>
+<button class="tool-card" data-tool="csv"><span class="tool-icon teal">⌗</span><span class="tool-name">Photo to CSV</span><span class="tool-desc">Structured comma-separated data</span><span class="tool-arrow">↗</span></button>
+<button class="tool-card" data-tool="image"><span class="tool-icon pink">▧</span><span class="tool-name">JPG / PNG</span><span class="tool-desc">Convert image formats</span><span class="tool-arrow">↗</span></button>
+</div>
+<section class="converter" id="converter"><div class="converter-head"><div><div class="eyebrow dark">YOUR WORKFLOW</div><h2 id="converterTitle">Photo to PDF</h2><p id="converterDesc">Add one or more photos, arrange them, then create your PDF.</p></div><span class="step-label">02 <i>/</i> 03</span></div>
+<div class="dropzone" id="dropzone"><div class="upload-symbol">↑</div><h3>Drop your photos here</h3><p>or choose files from your device</p><div class="upload-actions"><label class="primary-btn" for="fileInput">Choose photos</label><label class="secondary-btn" for="cameraInput">Open camera</label></div><small>JPG, PNG, WEBP · Multiple images supported</small><input id="fileInput" type="file" accept="image/*" multiple hidden><input id="cameraInput" type="file" accept="image/*" capture="environment" hidden></div>
+<div class="photo-area hidden" id="photoArea"><div class="photo-toolbar"><strong id="photoCount">0 photos selected</strong><button id="addMore" class="text-btn">＋ Add more</button><button id="clearPhotos" class="text-btn danger">Clear all</button></div><div class="photo-list" id="photoList"></div></div>
+<div class="settings-row"><label class="field"><span>Output file name</span><input id="fileName" value="SnapConvert-document" maxlength="70"></label><label class="field" id="pageSizeField"><span>PDF page size</span><select id="pageSize"><option value="a4">A4</option><option value="letter">US Letter</option><option value="fit">Fit to image</option></select></label><label class="field hidden" id="imageFormatField"><span>Image format</span><select id="imageFormat"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select></label></div>
+<div class="convert-row"><div class="privacy-note"><span>✓</span> Processing runs in your browser</div><button id="convertBtn" class="convert-btn" disabled>Create document <span>→</span></button></div>
+<div id="progressWrap" class="progress-wrap hidden"><div class="progress-copy"><span id="progressText">Preparing…</span><span id="progressPct">0%</span></div><div class="progress-track"><div id="progressBar"></div></div></div>
+<div id="result" class="result hidden"><div class="result-icon">✓</div><div class="result-copy"><strong id="resultTitle">Your file is ready</strong><span id="resultDetail">Download your converted document.</span></div><a id="downloadLink" class="download-btn" href="#" download>Download file ↓</a></div>
+<div id="errorBox" class="error-box hidden" role="alert"></div>
+</section></section>
+<section class="how" id="how"><div class="eyebrow dark">SIMPLE BY DESIGN</div><h2>Three steps. Your format.</h2><div class="how-grid"><div><b>01</b><h3>Choose the output</h3><p>Pick PDF, Excel, Word, PowerPoint, text, CSV or an image format before adding photos.</p></div><div><b>02</b><h3>Add your photos</h3><p>Capture a new photo or upload from your gallery. Review and reorder your images.</p></div><div><b>03</b><h3>Create and download</h3><p>Convert, review the result and save the generated file to your device.</p></div></div></section>
+</main><footer><a class="brand" href="#"><span class="brand-mark">S</span><span>SnapConvert<span class="brand-ai"> AI</span></span></a><span>One Photo. Your Choice. Any Format.</span><span>© 2026 SnapConvert AI</span></footer>
+<script src="app.js"></script>
+</body></html>
