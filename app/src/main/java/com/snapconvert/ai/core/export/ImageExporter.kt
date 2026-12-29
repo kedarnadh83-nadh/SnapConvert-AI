@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
+data class ImageCrop(val left: Float = 0f, val top: Float = 0f, val right: Float = 0f, val bottom: Float = 0f)
+
 enum class ImageOutputFormat(val mimeType: String, val extension: String, val quality: Int) {
     JPG("image/jpeg", "jpg", 94),
     PNG("image/png", "png", 100)
@@ -20,7 +22,8 @@ object ImageExporter {
         source: Uri,
         destination: Uri,
         format: ImageOutputFormat,
-        rotationDegrees: Float = 0f
+        rotationDegrees: Float = 0f,
+        crop: ImageCrop = ImageCrop()
     ) = withContext(Dispatchers.IO) {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -38,11 +41,16 @@ object ImageExporter {
             BitmapFactory.decodeStream(it, null, options)
         } ?: throw IOException("Unable to decode the selected photo.")
 
+        val left = (decoded.width * crop.left.coerceIn(0f, 0.45f)).toInt()
+        val top = (decoded.height * crop.top.coerceIn(0f, 0.45f)).toInt()
+        val right = (decoded.width * (1f - crop.right.coerceIn(0f, 0.45f))).toInt()
+        val bottom = (decoded.height * (1f - crop.bottom.coerceIn(0f, 0.45f))).toInt()
+        if (right <= left || bottom <= top) { decoded.recycle(); throw IOException("The crop area is too small.") }
+        val cropped = if (left == 0 && top == 0 && right == decoded.width && bottom == decoded.height) decoded else Bitmap.createBitmap(decoded, left, top, right-left, bottom-top).also { decoded.recycle() }
         val outputBitmap = if (rotationDegrees % 360f != 0f) {
             val matrix = Matrix().apply { postRotate(rotationDegrees) }
-            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-                .also { if (it !== decoded) decoded.recycle() }
-        } else decoded
+            Bitmap.createBitmap(cropped, 0, 0, cropped.width, cropped.height, matrix, true).also { if (it !== cropped) cropped.recycle() }
+        } else cropped
 
         try {
             val output = resolver.openOutputStream(destination)
