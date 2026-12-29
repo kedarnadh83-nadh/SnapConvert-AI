@@ -61,7 +61,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.lifecycleScope
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.snapconvert.ai.core.recognition.LocalTextRecognizer
 import androidx.compose.ui.Alignment
@@ -112,6 +112,7 @@ private fun SnapConvertTheme(content: @Composable () -> Unit) {
 @Composable
 private fun SnapConvertHome() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var selectedTool by remember { mutableStateOf<ConversionTool?>(null) }
     var selectedTab by remember { mutableIntStateOf(0) }
     val selectedImages = remember { mutableStateListOf<Uri>() }
@@ -243,7 +244,7 @@ private fun SnapConvertHome() {
                             isRecognizing = true
                             recognitionMessage = "Reading ${selectedImages.size} photo(s) on this device…"
                             val pages = selectedImages.toList()
-                            lifecycleScope.launch {
+                            scope.launch {
                                 val recognizer = LocalTextRecognizer(context)
                                 try {
                                     val output = pages.mapIndexed { index, uri ->
