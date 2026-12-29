@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,7 +51,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -98,7 +99,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SnapConvertTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(primary = Violet, background = Canvas, surface = Color.White, onSurface = Ink, onBackground = Ink),
+        colorScheme = lightColorScheme(primary = Violet, background = Canvas, surface = Color.White, onSurface = Ink, onBackground = Ink),
         content = content
     )
 }
@@ -111,6 +112,7 @@ private fun SnapConvertHome() {
     val selectedImages = remember { mutableStateListOf<Uri>() }
     val imageRotations = remember { androidx.compose.runtime.mutableStateMapOf<Uri, Float>() }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
 
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
@@ -121,8 +123,9 @@ private fun SnapConvertHome() {
     val cameraCapture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = pendingCameraUri
         if (success && uri != null && uri !in selectedImages) selectedImages.add(uri)
-        else if (!success && uri != null) runCatching { File(uri.path ?: "").delete() }
+        else if (!success) pendingCameraFile?.delete()
         pendingCameraUri = null
+        pendingCameraFile = null
     }
 
     fun launchCamera() {
@@ -130,6 +133,7 @@ private fun SnapConvertHome() {
         val file = File(directory, "snap_${System.currentTimeMillis()}.jpg")
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         pendingCameraUri = uri
+        pendingCameraFile = file
         cameraCapture.launch(uri)
     }
 
@@ -146,19 +150,19 @@ private fun SnapConvertHome() {
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(innerPadding).background(Canvas)) {
             Row(
-                Modifier.fillMaxWidth().background(Ink).padding(horizontal = 20.dp, vertical = 17.dp),
+                Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 20.dp, vertical = 17.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.size(38.dp).background(Violet, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                     Text("S", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
                 }
                 Column(Modifier.padding(start = 11.dp)) {
-                    Text("SnapConvert AI", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text("YOUR DOCUMENT WORKSPACE", color = Color(0xFFB9B4FF), fontSize = 9.sp, letterSpacing = 1.3.sp)
+                    Text("SnapConvert AI", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("YOUR DOCUMENT WORKSPACE", color = Muted, fontSize = 9.sp, letterSpacing = 1.3.sp)
                 }
                 Spacer(Modifier.weight(1f))
-                Surface(color = Color(0xFF263448), shape = CircleShape) {
-                    Text("BETA", color = Color(0xFFC7C1FF), fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                Surface(color = Color(0xFFF0EEFF), shape = CircleShape) {
+                    Text("BETA", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                 }
             }
 
@@ -176,12 +180,12 @@ private fun SnapConvertHome() {
                         }
                     }
                     item {
-                        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Ink), modifier = Modifier.fillMaxWidth()) {
-                            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF202B43), Color(0xFF171D35), Color(0xFF30275E)))).padding(20.dp)) {
+                        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+                            Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFFF1F0FF), Color(0xFFEAF3FF), Color(0xFFF8F9FF)))).padding(20.dp)) {
                                 Column {
-                                    Text("START WITH YOUR OUTPUT", color = Color(0xFFB9B4FF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-                                    Text("What do you want to create?", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.padding(top = 9.dp))
-                                    Text("Choose a format first. SnapConvert follows your choice.", color = Color(0xFFB9C3D3), fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 6.dp))
+                                    Text("START WITH YOUR OUTPUT", color = Violet, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                                    Text("What do you want to create?", color = Ink, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.padding(top = 9.dp))
+                                    Text("Choose a format first. SnapConvert follows your choice.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 6.dp))
                                 }
                             }
                         }
@@ -316,7 +320,7 @@ private fun SelectionScreen(
 
 @Composable
 private fun ToolCard(tool: ConversionTool, selected: Boolean, onClick: () -> Unit) {
-    Card(onClick = onClick, shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFF0EEFF) else Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp), modifier = Modifier.fillMaxWidth().height(126.dp)) {
+    Card(onClick = onClick, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = if (selected) Color(0xFFF0EEFF) else Color.White), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp), modifier = Modifier.fillMaxWidth().height(126.dp).animateContentSize()) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.size(34.dp).background(tool.accent.copy(alpha = 0.12f), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
                 Icon(tool.icon, contentDescription = null, tint = tool.accent, modifier = Modifier.size(20.dp))
