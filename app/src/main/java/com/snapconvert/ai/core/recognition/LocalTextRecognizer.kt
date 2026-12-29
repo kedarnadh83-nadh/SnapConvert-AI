@@ -45,9 +45,9 @@ class LocalTextRecognizer(context: Context) : AutoCloseable {
 
         val width = image.width.coerceAtLeast(1)
         val height = image.height.coerceAtLeast(1)
-        val blocks = result.textBlocks.mapNotNull { block ->
-            val bounds = block.boundingBox ?: return@mapNotNull null
-            val text = block.text.trim()
+        val blocks = result.textBlocks.flatMap { it.lines }.mapNotNull { line ->
+            val bounds = line.boundingBox ?: return@mapNotNull null
+            val text = line.text.trim()
             if (text.isEmpty()) return@mapNotNull null
             OcrTextBlock(
                 text = text,
